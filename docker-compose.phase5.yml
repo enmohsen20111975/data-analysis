@@ -1,0 +1,569 @@
+version: '3.8'
+
+services:
+  # Core Database Services
+  postgresql:
+    image: postgres:15
+    container_name: powerpy_phase5_postgres
+    environment:
+      POSTGRES_DB: powerpy_phase5
+      POSTGRES_USER: powerpy_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-powerpy_secure_password_2024}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --lc-collate=en_US.UTF-8 --lc-ctype=en_US.UTF-8"
+    volumes:
+      - postgres_data_phase5:/var/lib/postgresql/data
+      - ./docker/init-scripts:/docker-entrypoint-initdb.d
+    ports:
+      - "5432:5432"
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U powerpy_user -d powerpy_phase5"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  redis:
+    image: redis:7-alpine
+    container_name: powerpy_phase5_redis
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-powerpy_redis_password_2024}
+    volumes:
+      - redis_data_phase5:/data
+    ports:
+      - "6379:6379"
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Message Broker for Distributed Processing
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: powerpy_phase5_rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-powerpy}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-powerpy_rabbitmq_password_2024}
+    volumes:
+      - rabbitmq_data_phase5:/var/lib/rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Core Application Services
+  powerpy_phase5_main:
+    build:
+      context: .
+      dockerfile: Dockerfile.phase5.backend
+    container_name: powerpy_phase5_main
+    environment:
+      - DATABASE_URL=postgresql://powerpy_user:${POSTGRES_PASSWORD:-powerpy_secure_password_2024}@postgresql:5432/powerpy_phase5
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-powerpy_redis_password_2024}@redis:6379
+      - RABBITMQ_URL=amqp://${RABBITMQ_USER:-powerpy}:${RABBITMQ_PASSWORD:-powerpy_rabbitmq_password_2024}@rabbitmq:5672
+      - JWT_SECRET=${JWT_SECRET:-powerpy_jwt_secret_key_2024}
+      - SECRET_KEY=${SECRET_KEY:-powerpy_secret_key_2024}
+      - ENVIRONMENT=${ENVIRONMENT:-production}
+    volumes:
+      - ./data_governance:/app/data_governance
+      - ./enterprise_integrations:/app/enterprise_integrations
+      - ./distributed_cache:/app/distributed_cache
+      - ./security_audit:/app/security_audit
+      - ./ml_models:/app/ml_models
+    ports:
+      - "8501:8501"
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # FastAPI Backend for Mobile Apps and API Access
+  powerpy_phase5_api:
+    build:
+      context: .
+      dockerfile: Dockerfile.phase5.api
+    container_name: powerpy_phase5_api
+    environment:
+      - DATABASE_URL=postgresql://powerpy_user:${POSTGRES_PASSWORD:-powerpy_secure_password_2024}@postgresql:5432/powerpy_phase5
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-powerpy_redis_password_2024}@redis:6379
+      - JWT_SECRET=${JWT_SECRET:-powerpy_jwt_secret_key_2024}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+    volumes:
+      - ./fastapi_logs:/app/logs
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+
+  # Distributed Analytics Engine
+  powerpy_phase5_distributed:
+    build:
+      context: .
+      dockerfile: Dockerfile.phase5.distributed
+    container_name: powerpy_phase5_distributed
+    environment:
+      - DATABASE_URL=postgresql://powerpy_user:${POSTGRES_PASSWORD:-powerpy_secure_password_2024}@postgresql:5432/powerpy_phase5
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-powerpy_redis_password_2024}@redis:6379
+      - SPARK_MASTER_URL=spark://powerpy_spark_master:7077
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
+      - AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION:-us-east-1}
+      - AZURE_STORAGE_ACCOUNT=${AZURE_STORAGE_ACCOUNT:-}
+      - AZURE_STORAGE_KEY=${AZURE_STORAGE_KEY:-}
+      - GCP_SERVICE_ACCOUNT_KEY=${GCP_SERVICE_ACCOUNT_KEY:-}
+    volumes:
+      - distributed_data_phase5:/app/data
+      - ./distributed_logs:/app/logs
+      - ./spark_configs:/app/config
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+
+  # Spark Cluster for Large-Scale Analytics
+  powerpy_spark_master:
+    image: bitnami/spark:latest
+    container_name: powerpy_spark_master
+    environment:
+      - SPARK_MODE=master
+      - SPARK_RPC_AUTHENTICATOR_NO_OP=true
+      - SPARK_RPC_ENCODING=lz4
+      - SPARK_RPC_NETTY_DECODER_MAX_FRAME_SIZE=102400
+    volumes:
+      - spark_data_phase5:/app/spark-apps
+    ports:
+      - "7077:7077"
+      - "8080:8080"
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+
+  powerpy_spark_worker:
+    image: bitnami/spark:latest
+    container_name: powerpy_spark_worker
+    environment:
+      - SPARK_MODE=worker
+      - SPARK_MASTER_URL=spark://powerpy_spark_master:7077
+      - SPARK_WORKER_CORES=4
+      - SPARK_WORKER_MEMORY=4g
+      - SPARK_RPC_AUTHENTICATOR_NO_OP=true
+      - SPARK_RPC_ENCODING=lz4
+      - SPARK_RPC_NETTY_DECODER_MAX_FRAME_SIZE=102400
+    volumes:
+      - spark_data_phase5:/app/spark-apps
+    depends_on:
+      - powerpy_spark_master
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+    deploy:
+      replicas: 2
+
+  # Celery Workers for Background Processing
+  powerpy_phase5_celery_worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.phase5.celery
+    container_name: powerpy_phase5_celery_worker
+    environment:
+      - DATABASE_URL=postgresql://powerpy_user:${POSTGRES_PASSWORD:-powerpy_secure_password_2024}@postgresql:5432/powerpy_phase5
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-powerpy_redis_password_2024}@redis:6379
+      - RABBITMQ_URL=amqp://${RABBITMQ_USER:-powerpy}:${RABBITMQ_PASSWORD:-powerpy_rabbitmq_password_2024}@rabbitmq:5672
+      - CELERY_BROKER_URL=redis://:${REDIS_PASSWORD:-powerpy_redis_password_2024}@redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://:${REDIS_PASSWORD:-powerpy_redis_password_2024}@redis:6379/1
+    volumes:
+      - celery_logs_phase5:/app/logs
+      - ./celery_tasks:/app/tasks
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+    deploy:
+      replicas: 3
+
+  powerpy_phase5_celery_beat:
+    build:
+      context: .
+      dockerfile: Dockerfile.phase5.celery
+    container_name: powerpy_phase5_celery_beat
+    command: celery -A tasks beat --loglevel=info
+    environment:
+      - DATABASE_URL=postgresql://powerpy_user:${POSTGRES_PASSWORD:-powerpy_secure_password_2024}@postgresql:5432/powerpy_phase5
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-powerpy_redis_password_2024}@redis:6379
+      - RABBITMQ_URL=amqp://${RABBITMQ_USER:-powerpy}:${RABBITMQ_PASSWORD:-powerpy_rabbitmq_password_2024}@rabbitmq:5672
+      - CELERY_BROKER_URL=redis://:${REDIS_PASSWORD:-powerpy_redis_password_2024}@redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://:${REDIS_PASSWORD:-powerpy_redis_password_2024}@redis:6379/1
+    volumes:
+      - celery_logs_phase5:/app/logs
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+
+  # Real-time Collaboration Service
+  powerpy_phase5_collaboration:
+    build:
+      context: .
+      dockerfile: Dockerfile.phase5.collaboration
+    container_name: powerpy_phase5_collaboration
+    environment:
+      - DATABASE_URL=postgresql://powerpy_user:${POSTGRES_PASSWORD:-powerpy_secure_password_2024}@postgresql:5432/powerpy_phase5
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-powerpy_redis_password_2024}@redis:6379
+      - JWT_SECRET=${JWT_SECRET:-powerpy_jwt_secret_key_2024}
+    volumes:
+      - collaboration_logs_phase5:/app/logs
+    ports:
+      - "5000:5000"
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+
+  # Enterprise Integration Hub
+  powerpy_phase5_integration:
+    build:
+      context: .
+      dockerfile: Dockerfile.phase5.integration
+    container_name: powerpy_phase5_integration
+    environment:
+      - DATABASE_URL=postgresql://powerpy_user:${POSTGRES_PASSWORD:-powerpy_secure_password_2024}@postgresql:5432/powerpy_phase5
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-powerpy_redis_password_2024}@redis:6379
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
+      - AZURE_STORAGE_ACCOUNT=${AZURE_STORAGE_ACCOUNT:-}
+      - AZURE_STORAGE_KEY=${AZURE_STORAGE_KEY:-}
+      - GCP_SERVICE_ACCOUNT_KEY=${GCP_SERVICE_ACCOUNT_KEY:-}
+    volumes:
+      - integration_logs_phase5:/app/logs
+      - ./integration_configs:/app/config
+    ports:
+      - "9000:9000"
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+
+  # Load Balancer and Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: powerpy_phase5_nginx
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf
+      - ./nginx/conf.d:/etc/nginx/conf.d
+      - nginx_logs_phase5:/var/log/nginx
+      - ./ssl:/etc/nginx/ssl
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - powerpy_phase5_main
+      - powerpy_phase5_api
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+
+  # Monitoring and Observability
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: powerpy_phase5_prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data_phase5:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: powerpy_phase5_grafana
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin123}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_INSTALL_PLUGINS=redis-datasource,postgres-datasource
+    volumes:
+      - grafana_data_phase5:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+
+  # Elasticsearch for Advanced Search and Logging
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: powerpy_phase5_elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms1g -Xmx1g"
+    volumes:
+      - elasticsearch_data_phase5:/usr/share/elasticsearch/data
+    ports:
+      - "9200:9200"
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Log Management
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.11.0
+    container_name: powerpy_phase5_logstash
+    volumes:
+      - ./monitoring/logstash/pipeline:/usr/share/logstash/pipeline
+      - ./logs:/var/log/powerpy
+    ports:
+      - "5044:5044"
+      - "5000:5000/tcp"
+      - "5000:5000/udp"
+      - "9600:9600"
+    environment:
+      LS_JAVA_OPTS: "-Xmx512m -Xms512m"
+    depends_on:
+      - elasticsearch
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.11.0
+    container_name: powerpy_phase5_kibana
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    ports:
+      - "5601:5601"
+    depends_on:
+      - elasticsearch
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+
+  # Data Lake Storage (MinIO for S3-compatible storage)
+  minio:
+    image: minio/minio:latest
+    container_name: powerpy_phase5_minio
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-powerpy}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-powerpy_minio_password_2024}
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data_phase5:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  # Machine Learning Model Server (for AI insights)
+  powerpy_phase5_ml_server:
+    build:
+      context: .
+      dockerfile: Dockerfile.phase5.ml
+    container_name: powerpy_phase5_ml_server
+    environment:
+      - DATABASE_URL=postgresql://powerpy_user:${POSTGRES_PASSWORD:-powerpy_secure_password_2024}@postgresql:5432/powerpy_phase5
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-powerpy_redis_password_2024}@redis:6379
+      - CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+    volumes:
+      - ml_models_phase5:/app/models
+      - ./ml_logs:/app/logs
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+
+  # API Gateway for Enterprise Integrations
+  powerpy_phase5_api_gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile.phase5.api-gateway
+    container_name: powerpy_phase5_api_gateway
+    environment:
+      - UPSTREAM_URL=http://powerpy_phase5_api:8000
+      - RATE_LIMIT_REQUESTS=1000
+      - RATE_LIMIT_WINDOW=60
+      - JWT_SECRET=${JWT_SECRET:-powerpy_jwt_secret_key_2024}
+    volumes:
+      - ./api_gateway_logs:/app/logs
+    ports:
+      - "8081:8080"
+    depends_on:
+      - powerpy_phase5_api
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+
+  # Security Audit Service
+  powerpy_phase5_security:
+    build:
+      context: .
+      dockerfile: Dockerfile.phase5.security
+    container_name: powerpy_phase5_security
+    environment:
+      - DATABASE_URL=postgresql://powerpy_user:${POSTGRES_PASSWORD:-powerpy_secure_password_2024}@postgresql:5432/powerpy_phase5
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-powerpy_redis_password_2024}@redis:6379
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY:-powerpy_encryption_key_2024}
+      - COMPLIANCE_FRAMEWORKS=gdpr,sox,hipaa,soc2,iso27001
+    volumes:
+      - security_audit_phase5:/app/audit
+      - ./security_logs:/app/logs
+    ports:
+      - "8082:8080"
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - powerpy_network
+    restart: unless-stopped
+
+  # Backup and Recovery Service
+  powerpy_phase5_backup:
+    image: postgres:15
+    container_name: powerpy_phase5_backup
+    environment:
+      - POSTGRES_DB=powerpy_phase5
+      - POSTGRES_USER=powerpy_user
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-powerpy_secure_password_2024}
+    volumes:
+      - ./backups:/backups
+      - ./backup_scripts:/scripts
+    command: /scripts/backup.sh
+    depends_on:
+      postgresql:
+        condition: service_healthy
+    networks:
+      - powerpy_network
+    restart: "no"
+    profiles:
+      - backup
+
+# Volumes for persistent data
+volumes:
+  postgres_data_phase5:
+    driver: local
+  redis_data_phase5:
+    driver: local
+  rabbitmq_data_phase5:
+    driver: local
+  distributed_data_phase5:
+    driver: local
+  spark_data_phase5:
+    driver: local
+  celery_logs_phase5:
+    driver: local
+  collaboration_logs_phase5:
+    driver: local
+  integration_logs_phase5:
+    driver: local
+  nginx_logs_phase5:
+    driver: local
+  prometheus_data_phase5:
+    driver: local
+  grafana_data_phase5:
+    driver: local
+  elasticsearch_data_phase5:
+    driver: local
+  minio_data_phase5:
+    driver: local
+  ml_models_phase5:
+    driver: local
+  security_audit_phase5:
+    driver: local
+
+# Network configuration
+networks:
+  powerpy_network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+
+# Health checks for critical services
+x-healthcheck: &healthcheck
+  interval: 30s
+  timeout: 10s
+  retries: 3
+  start_period: 40s

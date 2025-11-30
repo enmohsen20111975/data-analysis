@@ -1,0 +1,16 @@
+Date,Region,Sales,Profit,Product,Quantity,Customer_Type
+2024-01-01,North America,12000,2400,Laptop,50,Business
+2024-01-02,Europe,8900,1780,Desktop,30,Consumer
+2024-01-03,Asia,15000,3000,Tablet,75,Business
+2024-01-04,North America,6700,1340,Phone,45,Consumer
+2024-01-05,Europe,11200,2240,Laptop,40,Business
+2024-01-06,Asia,4300,860,Accessory,120,Consumer
+2024-01-07,North America,9800,1960,Desktop,35,Consumer
+2024-01-08,Europe,14500,2900,Tablet,70,Business
+2024-01-09,Asia,7600,1520,Phone,50,Business
+2024-01-10,North America,13400,2680,Laptop,55,Business
+2024-01-11,Europe,5100,1020,Accessory,150,Consumer
+2024-01-12,Asia,8800,1760,Desktop,32,Consumer
+2024-01-13,North America,10100,2020,Tablet,48,Business
+2024-01-14,Europe,12300,2460,Phone,60,Business
+2024-01-15,Asia,6200,1240,Accessory,180,Consumer

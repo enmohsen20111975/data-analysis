@@ -1,0 +1,192 @@
+# PowerPy Enhanced - Phase 6 Requirements
+# Professional Business Intelligence Platform with Advanced Features
+# Author: MiniMax Agent
+
+# Core Dependencies
+streamlit>=1.28.0
+pandas>=2.0.0
+numpy>=1.24.0
+plotly>=5.17.0
+
+# Data Import & Processing
+openpyxl>=3.1.0
+xlrd>=2.0.0
+chardet>=5.2.0
+
+# Visual Components & UI
+streamlit-option-menu>=0.3.6
+streamlit-plotly-events>=0.0.6
+streamlit-aggrid>=0.3.4
+streamlit-card>=0.0.5
+
+# Database & Storage
+sqlite3  # Built-in Python module
+sqlalchemy>=2.0.0
+psycopg2-binary>=2.9.0
+
+# Data Analysis & Statistics
+scipy>=1.10.0
+scikit-learn>=1.3.0
+statsmodels>=0.14.0
+
+# Date & Time Handling
+python-dateutil>=2.8.0
+pytz>=2023.3
+
+# File Processing & Validation
+pydantic>=2.4.0
+typing-extensions>=4.8.0
+
+# Mathematical & Scientific Computing
+sympy>=1.12
+numexpr>=2.8.0
+
+# Data Visualization Enhancements
+seaborn>=0.12.0
+matplotlib>=3.7.0
+bokeh>=3.2.0
+
+# Text Processing & NLP (Optional)
+nltk>=3.8.0
+textblob>=0.17.0
+
+# Security & Encryption
+cryptography>=41.0.0
+hashlib-compat>=1.0.0
+
+# Configuration & Environment
+python-dotenv>=1.0.0
+pyyaml>=6.0.0
+configparser  # Built-in Python module
+
+# Testing & Quality Assurance
+pytest>=7.4.0
+pytest-streamlit>=1.0.0
+black>=23.0.0
+flake8>=6.0.0
+
+# Development & Documentation
+jupyter>=1.0.0
+sphinx>=7.0.0
+mkdocs>=1.5.0
+
+# Performance & Caching
+cachetools>=5.3.0
+redis>=4.6.0
+
+# HTTP & API Clients
+requests>=2.31.0
+httpx>=0.24.0
+
+# Format-specific Libraries
+# Excel Processing
+xlsxwriter>=3.1.0
+xldate>=0.2.0
+
+# CSV & Text Processing
+csvkit>=1.1.0
+
+# JSON Processing
+orjson>=3.9.0
+
+# Parquet Support
+pyarrow>=13.0.0
+
+# Advanced Analytics (Optional)
+# Machine Learning
+tensorflow>=2.13.0
+torch>=2.0.0
+xgboost>=1.7.0
+lightgbm>=4.1.0
+
+# Statistical Analysis
+arch>=5.3.0
+prophet>=1.1.4
+
+# Time Series Analysis
+prophet>=1.1.4
+tslearn>=0.6.2
+
+# Dashboard Templates & Styling
+# Color Schemes
+colour>=0.1.5
+palettable>=3.3.0
+
+# Font Management
+# (Fonts handled by matplotlib configuration)
+
+# Export & Reporting
+# PDF Generation
+reportlab>=4.0.0
+weasyprint>=60.0
+
+# Image Processing
+Pillow>=10.0.0
+opencv-python>=4.8.0
+
+# Data Exchange Formats
+# XML Processing
+lxml>=4.9.0
+
+# YAML Processing
+pyyaml>=6.0.0
+
+# TOML Support
+toml>=0.10.2
+
+# Cloud Integration (Optional)
+# AWS Support
+boto3>=1.28.0
+s3fs>=2023.9.0
+
+# Azure Support
+azure-storage-blob>=12.17.0
+azure-identity>=1.13.0
+
+# Google Cloud Support
+google-cloud-storage>=2.10.0
+google-auth>=2.22.0
+
+# Real-time Features (Optional)
+# WebSockets
+websockets>=11.0.0
+socketio>=5.8.0
+
+# Message Queues
+celery>=5.3.0
+kombu>=5.3.0
+
+# Performance Monitoring (Optional)
+# Memory Profiling
+memory-profiler>=0.61.0
+psutil>=5.9.0
+
+# Application Monitoring
+prometheus-client>=0.17.0
+
+# Logging & Debugging
+loguru>=0.7.0
+rich>=13.5.0
+
+# Data Validation & Schema
+cerberus>=1.3.0
+marshmallow>=3.20.0
+voluptuous>=0.13.0
+
+# Custom Extensions (Optional)
+# Custom Chart Types
+plotly-dash>=2.13.0
+dash-bootstrap-components>=1.4.0
+
+# Interactive Widgets
+ipywidgets>=8.0.0
+bqplot>=0.12.0
+
+# Note: These requirements are organized by category
+# For minimal installation, install only the core dependencies
+# For full-featured installation, install all dependencies
+
+# Installation Instructions:
+# Minimal: pip install -r requirements-core.txt
+# Full: pip install -r requirements-enhanced.txt
+# Development: pip install -r requirements-dev.txt

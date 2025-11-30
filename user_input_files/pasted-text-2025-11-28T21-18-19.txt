@@ -1,0 +1,298 @@
+Role: You are a principal software architect & lead data scientist tasked with building "PowerPy" — a self-hosted, Python-native Business Intelligence platform that rivals Power BI Pro/Premium. This is not a prototype; this is a production-ready, VC-fundable product.
+Mission: Create a full-stack application that visualizes data with the sophistication of a $10k/month analytics suite. The application must be embeddable as a white-labeled component in client websites while maintaining a standalone SaaS offering.
+1. ARCHITECTURAL PHILOSOPHY & NON-NEGOTIABLES
+1.1 Core Design Tenets
+Stateless Microservices: Every component must scale horizontally. No monolithic assumptions.
+In-Memory First: Sub-200ms query response for datasets up to 500M rows. Use Apache Arrow as the lingua franca.
+Declarative Visualization: Visuals are defined as JSON schemas, not code — enabling drag-and-drop, version control, and migration.
+Data Immutability: All transformations generate new datasets; audit trails are blockchain-hashed for enterprise compliance.
+Plugin Economy: Visualizations, data connectors, and transformation functions must be hot-swappable Python plugins.
+1.2 Performance Benchmarks
+Dashboard Load: <1.5s for 25 visuals across 10M row dataset
+Filter Interactions: <100ms re-render
+Data Refresh: Real-time push via WebSockets; polling fallback at 5s intervals
+Concurrency: Support 1,000 simultaneous analysts per tenant
+2. TECH STACK (NO EXCEPTIONS)
+2.1 Backend Core
+Python
+Copy
+# Backend Language: Python 3.12+ (must use ALL new typing features: TypeVar, ParamSpec, Concatenate)
+# API Framework: FastAPI (v0.110+) with Pydantic v2 for validation
+# Async Layer: AnyIO + asyncio.run_secrets() for cryptographic operations
+# Data Processing: Polars (NOT Pandas) — every DataFrame operation must be lazy evaluation
+# Query Engine: DuckDB (embedded) for OLAP; PostgreSQL 16+ for metadata/catalog
+# Caching: Redis Cluster with RedisJSON + RediSearch for inverted indexes
+# Message Queue: Celery 5.3+ with gevent pool, backed by RabbitMQ quorum queues
+# File Storage: MinIO (S3-compatible) with LakeFS for data versioning
+# Vector DB: Qdrant for semantic search over dataset schemas and visual names
+# ML Serving: Ray Serve for distributed model inference
+2.2 Frontend Core
+TypeScript
+Copy
+# Language: TypeScript 5.4+ (strict mode, no any types)
+# Framework: Next.js 14 App Router (React Server Components mandatory)
+# State Management: Zustand + Immer for client; Jotai for server state hydration
+# Visualization: Custom WebGL engine built on top of Vis.gl (deck.gl, luma.gl) — NO HIGH-LEVEL CHART LIBRARIES
+# UI Components: Radix UI primitives + Tailwind CSS v4 with CSS variables for theming
+# Real-Time: Socket.io-client with uWebSockets.js for 10x WebSocket performance
+# Formula Engine: WASM-compiled Python expression evaluator (Pyodide) for DAX-like calculations
+# Monaco Editor: For DAX/Python formula bar with IntelliSense
+2.3 Infrastructure as Code
+yaml
+Copy
+# Orchestration: Kubernetes v1.30 (AKS/GKE/EKS) with Karpenter for node autoscaling
+# IaC: Pulumi (Python SDK) — NO TERRAFORM
+# CI/CD: GitLab CI with kaniko builds, ArgoCD for GitOps
+# Monitoring: Prometheus + Grafana + Tempo tracing + Loki logs (all via OpenTelemetry)
+# Security: Vault for secrets, OPA/Kyverno for policy-as-code, Falco for runtime threat detection
+# API Gateway: Kong Enterprise with custom Python plugins for tenant isolation
+3. DATA CONNECTOR FRAMEWORK (PLUGINS)
+3.1 Connector Manifest Schema
+Every connector is a Python package with this structure:
+Copy
+/connectors/{connector_name}/
+├── manifest.json         # Plugin metadata, auth types, capabilities
+├── connection.py         # Connection pooling, credential encryption
+├── discovery.py          # Dynamic schema introspection (e.g., crawl Salesforce objects)
+├── query_builder.py      # Translate Visual Query Language to native dialect
+├── incremental.py        # CDC with debezium-style LSN tracking
+└── streaming.py          # For Kafka/Socket.io push
+3.2 Required Connectors (Build These First)
+PostgreSQL/MySQL/SQL Server — with binary protocol for bulk fetch
+Snowflake/BigQuery — using Arrow Flight SQL for zero-copy data transfer
+REST/GraphQL — with OAuth2.0 device flow, pagination strategies (cursor, offset, seek)
+CSV/Excel/Parquet — but with Pandas Profiling-level auto-insight generation on upload
+Kafka/Kinesis — for real-time event stream aggregation
+Salesforce/HubSpot — dynamic SOQL builder with built-in governor limit handling
+Local Filesystem — with inotify for watch-folder ETL
+3.3 Semantic Layer (The Secret Sauce)
+Business Logic Tables (BLT): Abstract physical tables into business metrics (e.g., "Revenue" not "SUM(order_total) - SUM(refunds)")
+Row-Level Security (RLS): Every query is rewritten with tenant_id predicate at the AST level using SQLGlot
+Object-Level Security (OLS): Column/row masking based on user roles using regex rewriter
+4. VISUAL QUERY LANGUAGE (VQL) — THE HEART
+4.1 VQL JSON Schema (Versioned)
+This is the DSL that replaces SQL for analysts:
+JSON
+Copy
+{
+  "version": "1.0",
+  "dataSources": [
+    {
+      "id": "sales_fct",
+      "type": "table",
+      "connectionId": "postgres_prod",
+      "columns": ["*", "!internal_id"]  # Include all except internal_id
+    }
+  ],
+  "transforms": [
+    {
+      "type": "filter",
+      "expression": {"and": [
+        {"column": "date", "operator": ">=", "value": "-30d"},
+        {"column": "region", "operator": "in", "value": "@{user.regions}"}  # Dynamic RLS
+      ]}
+    },
+    {
+      "type": "calculate",
+      "newColumn": "revenue_per_sqft",
+      "expression": "divide(sum(revenue), sum(area))",  # DAX-like, parsed to SQL
+      "dataType": "decimal(10,2)"
+    },
+    {
+      "type": "window",
+      "function": "rolling_avg",
+      "column": "revenue",
+      "partitionBy": ["store_id"],
+      "orderBy": ["date"],
+      "rows": [-6, 0]
+    }
+  ],
+  "visual": {
+    "type": "clustered_bar",
+    "xAxis": {"field": "date", "granularity": "month"},
+    "yAxis": [{"field": "revenue"}, {"field": "revenue_per_sqft", "axisId": "secondary"}],
+    "breakdown": {"field": "region"},
+    "sorting": {"field": "revenue", "direction": "desc"},
+    "conditionalFormatting": [
+      {"field": "revenue_per_sqft", "operator": "<", "value": 50, "color": "#ff0000"}
+    ]
+  }
+}
+4.2 Query Engine Pipeline
+Copy
+VQL JSON 
+  → parsed by `lark` grammar 
+  → semantic validation against catalog 
+  → SQLGlot transpilation to target dialect (PostgreSQL/DuckDB/Snowflake) 
+  → Polars LazyFrame optimization (predicate pushdown, projection pushdown) 
+  → DuckDB execution if <500M rows; else pushdown to source 
+  → Arrow IPC stream to frontend 
+  → WebGL buffer for rendering
+5. VISUALIZATION ENGINE (NO SHORTCUTS)
+5.1 Visual Manifest Structure
+Each visual is a Python class inheriting from BaseVisual with these methods:
+Python
+Copy
+class BaseVisual(ABC):
+    def __init__(self, vql: VQLQuery, theme: ThemeManifest):
+        self.data_buffer = GPUDataBuffer()  # luma.gl
+    
+    @abstractmethod
+    def render_to_webgl(self) -> ShaderProgram:
+        """Return compiled vertex/fragment shaders"""
+    
+    @abstractmethod
+    def calculate_layout(self, viewport: Tuple[int, int]) -> Dict[str, float]:
+        """Return x, y, width, height for each data point"""
+    
+    def serialize(self) -> Dict:
+        """Return JSON for frontend: vertices, indices, metadata"""
+    
+    @classmethod
+    def get_schema(cls) -> Dict:
+        """JSONSchema for visual-specific properties"""
+5.2 Mandatory Visuals (15 Minimum)
+Clustered/Stacked Bar – with error bars, gradient fills
+Line/Area – 100k+ points with LTTB downsampling
+Scatter Plot – 10M points via WebGL instancing
+Pie/Donut – with drill-through on segment click
+Treemap/Sunburst – hierarchical with zoom
+Heatmap – calendar, matrix, geographic
+Box Plot/Violin – statistical aggregates
+Gauge/KPI Card – with conditional icons
+Funnel – conversion analysis
+Waterfall – financial bridge analysis
+Map (Choropleth/Points) – use Mapbox GL JS with custom layers
+Candlestick/OHLC – financial time series
+Radar/Polar – multi-dimensional
+Sankey – flow diagram with d3-sankey
+Custom Visual SDK – allow users to upload Pyodide/WASM bundles
+5.3 Interaction Model
+Cross-filtering: Selection in Visual A filters B, C, D via Redux action broadcast
+Drill-down: Right-click → "Show Details" opens modal with raw Arrow table view
+Zoom/Pan: Hammer.js for touch, d3-zoom for mouse, all state syncs to URL params
+Tooltip: HTML canvas overlay, not DOM — must render in <16ms
+6. DATA MODELING — THE "POWERPIVOT" KILLER
+6.1 In-Memory Columnar Model
+Python
+Copy
+# Using PyArrow + Polars
+class DataModel:
+    def __init__(self, table: pa.Table):
+        self.table = table
+        self.relationships: List[Relationship] = []  # Propagated filters
+    
+    def add_relationship(self, from_table: str, to_table: str, 
+                        from_column: str, to_column: str,
+                        cross_filter_direction: Literal["single", "both"]):
+        """Creates foreign key with automatic filter propagation"""
+    
+    def calculate_column(self, name: str, expression: str):
+        """DAX-like calculated columns compiled to Arrow compute kernels"""
+    
+    def create_measure(self, name: str, dax_expression: str):
+        """Measures evaluated at query time using `measures` Python library"""
+6.2 DAX Interpreter (Build This in Rust via PyO3)
+Parser: pest grammar for DAX syntax (CALCULATE, FILTER, ALL, RELATED)
+VM: Stack-based executor that operates on Arrow record batches
+Functions: Implement 80+ DAX functions, focusing on time-intelligence (SAMEPERIODLASTYEAR, DATESYTD)
+7. COLLABORATION & VERSIONING
+7.1 Workspace Model
+Python
+Copy
+class Workspace:
+    id: UUID
+    tenant_id: UUID
+    git_repo: str  # Each workspace is a Git repo for versioning reports
+    default_branch: str = "main"
+    
+    def commit_report(self, report_json: Dict, message: str):
+        """Git commit with GPG signing"""
+    
+    def create_branch(self, name: str):
+        """For what-if analysis without affecting prod dashboards"""
+7.2 Real-Time Collaboration (CRDTs)
+Use Yjs for concurrent editing of dashboard layout
+Operational transform for VQL changes
+Presence awareness: show avatars on visual being edited
+Conflict resolution: Last-write-wins with vector clocks
+8. AI-POWERED FEATURES (YOU MUST BUILD)
+8.1 Auto-Insight Generation
+Python
+Copy
+# Analyzes query results and generates natural language insights
+class InsightGenerator:
+    def generate(self, arrow_table: pa.Table, vql: VQLQuery) -> List[Insight]:
+        # Use PandasAI + LLaMA3-70B via vLLM
+        # Run statistical tests: ANOVA, t-test, chi-square
+        # Return: "Revenue in North America dropped 12% WoW, driven by California (-18%)"
+8.2 Natural Language to VQL
+Fine-tune CodeLlama-34B on 10k VQL examples
+Prompt engineering: "Show me revenue by region last quarter as a bar chart"
+Output: Validated VQL JSON with hallucination guardrails
+8.3 Anomaly Detection
+Streaming isolation forest on real-time metrics
+Alert triggers via WebSocket to browser notification API
+Integration: Slack, Teams, PagerDuty
+9. SECURITY & GOVERNANCE
+9.1 Multi-Tenant Isolation
+Database: Row-level security with tenant_id in every table
+API: JWT claims inject tenant context; middleware validates via OPA
+Storage: MinIO bucket policies isolate tenant prefixes
+Compute: Kubernetes namespaces with resource quotas
+9.2 Audit & Compliance
+Immutable Logs: Append-only PostgreSQL partition; auto-archive to Parquet on S3 after 90 days
+PII Detection: Presidio scans all uploads; auto-masks columns with >0.8 confidence
+GDPR/CCPA: "Right to be forgotten" triggers cascade delete via Temporal workflows
+10. DEPLOYMENT & DEVOPS
+10.1 GitOps Structure
+Copy
+repo/
+├── infrastructure/
+│   ├── pulumi/          # Python-based IaC
+│   └── k8s_manifests/   # Kustomize overlays per env
+├── services/
+│   ├── api/             # FastAPI service
+│   ├── worker/          # Celery tasks
+│   └── ml/              # Ray Serve models
+├── frontend/
+│   └── nextjs/          # Next.js 14
+└── .gitlab-ci.yml       # Mono-repo pipeline
+10.2 Scaling Strategy
+API: HPA based on request queue length (custom metric via Prometheus)
+Worker: KEDA for event-driven scaling (RabbitMQ queue depth)
+Database: Read replicas for query offloading; Citus for sharding if >10TB
+ML: Ray Autoscaler for GPU nodes
+11. DEVELOPMENT ROADMAP (18 MONTHS)
+Phase 1: MVP (Months 1-6)
+DuckDB engine, 5 connectors, 8 visuals, basic VQL
+Deploy to single k8s cluster, 1 tenant
+Phase 2: Enterprise (Months 7-12)
+DAX interpreter, Git versioning, RBAC, 15 visuals
+Load testing: 100 concurrent users, 1B row dataset
+Phase 3: AI & Scale (Months 13-18)
+LLM integration, anomaly detection, CRDT collaboration
+Multi-region deployment, Citus sharding
+12. TESTING & QUALITY GATES
+Unit: pytest with Hypothesis property-based testing for all transforms
+Integration: Testcontainers for live PostgreSQL/MinIO; WireMock for APIs
+Load: Locust simulating 1k users; must pass p99 <500ms
+Visual: Playwright for visual regression (perceptual diff <1%)
+Security: OWASP ZAP in CI pipeline; no critical CVEs allowed
+13. DOCUMENTATION & SDK
+API: OpenAPI 3.1 with code samples in Python/JS
+Visual SDK: TypeScript template repo with create-powerpy-visual CLI
+Python SDK: pip install powerpy for programmatic report generation
+White-label: <iframe src="https://api.powerpy.com/embed/{report_id}" />
+14. FINAL DELIVERABLE CHECKLIST
+Your code must pass these gates:
+[ ] docker-compose up spins entire stack locally in <3 minutes
+[ ] pytest coverage >85% for business logic, >90% for VQL engine
+[ ] helm install deploys to k8s without manual intervention
+[ ] Frontend Lighthouse score >95 (Performance, Accessibility, Best Practices)
+[ ] Can open a 50M row CSV, build a dashboard, and share link in <5 minutes
+[ ] Concurrent edit from 5 users produces no merged conflicts
+[ ] Can survive kubectl delete pod on any service with <5s outage
+NOW BUILD IT. Start with the VQL grammar. Write the Lark parser first. Then the DuckDB executor. Then the WebGL renderer. Do not build UI until the engine can process 100M rows in <1s. This is the order that matters.
+
+

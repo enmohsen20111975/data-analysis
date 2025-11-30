@@ -1,0 +1,108 @@
+# PowerPy Enhanced - Phase 7 Requirements
+# Advanced Data Operations & Export Capabilities
+# Complete Business Intelligence Platform
+
+# Core Framework
+streamlit>=1.28.0
+
+# Data Processing & Analysis
+pandas>=2.0.0
+numpy>=1.24.0
+
+# Visualization & Charts  
+plotly>=5.17.0
+kaleido>=0.2.1
+
+# File Format Support
+openpyxl>=3.1.0
+xlrd>=2.0.1
+
+# File Detection & Encoding
+chardet>=5.0.0
+python-magic>=0.4.27
+
+# Database & SQL Support
+sqlparse>=0.4.4
+
+# PDF Generation (Enhanced)
+reportlab>=3.6.0
+weasyprint>=60.0
+
+# HTML Export & Web Components
+jinja2>=3.1.0
+
+# Mathematical & Statistical Functions
+scipy>=1.11.0
+statsmodels>=0.14.0
+
+# Data Validation & Cleaning
+pydantic>=2.0.0
+
+# Configuration & Environment
+python-decouple>=3.8
+pyyaml>=6.0
+
+# Performance & Optimization
+numba>=0.58.0
+
+# Date & Time Handling
+python-dateutil>=2.8.0
+
+# File System Utilities
+pathlib2>=2.3.7
+
+# Memory Management
+memory-profiler>=0.61.0
+
+# Logging & Monitoring
+loguru>=0.7.0
+
+# Type Checking & Development
+typing-extensions>=4.5.0
+
+# JSON Schema Validation
+jsonschema>=4.17.0
+
+# Color & Styling
+colour>=0.1.5
+
+# Data Export Enhancements
+xlsxwriter>=3.1.0
+
+# Web Deployment Support
+gunicorn>=21.0.0
+
+# Security & Encryption
+cryptography>=41.0.0
+
+# Advanced Text Processing
+textblob>=0.17.0
+
+# Data Profiling
+pandas-profiling>=3.6.0
+
+# Machine Learning (Future Ready)
+scikit-learn>=1.3.0
+
+# Database Connectivity (Future Ready)
+sqlalchemy>=2.0.0
+psycopg2-binary>=2.9.0
+pymongo>=4.4.0
+
+# API Development (Future Ready)
+fastapi>=0.104.0
+uvicorn>=0.24.0
+
+# Development & Testing
+pytest>=7.4.0
+pytest-cov>=4.1.0
+black>=23.0.0
+flake8>=6.0.0
+
+# Documentation
+mkdocs>=1.5.0
+mkdocs-material>=9.4.0
+
+# Production Deployment
+click>=8.1.0
+rich>=13.5.0

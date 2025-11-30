@@ -1,0 +1,59 @@
+FROM python:3.11-slim
+
+# Set working directory
+WORKDIR /app
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+    gcc \
+    g++ \
+    curl \
+    wget \
+    build-essential \
+    libpq-dev \
+    libssl-dev \
+    libffi-dev \
+    pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Python dependencies
+COPY requirements.txt requirements-phase2.txt ./
+
+# Install base requirements first
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir -r requirements.txt
+
+# Install enhanced requirements
+RUN pip install --no-cache-dir -r requirements-phase2.txt
+
+# Copy application code
+COPY main_enhanced.py enhanced_connectors.py advanced_visualizations.py advanced_vql_engine.py ./
+COPY powerpy_config.py start_enhanced.sh ./
+
+# Create necessary directories
+RUN mkdir -p /app/data /app/exports /app/logs
+
+# Make startup script executable
+RUN chmod +x start_enhanced.sh
+
+# Create non-root user for security
+RUN useradd -m -s /bin/bash powerpy && \
+    chown -R powerpy:powerpy /app
+USER powerpy
+
+# Expose Streamlit port
+EXPOSE 8501
+
+# Set environment variables
+ENV STREAMLIT_SERVER_PORT=8501
+ENV STREAMLIT_SERVER_ADDRESS=0.0.0.0
+ENV STREAMLIT_SERVER_HEADLESS=true
+ENV STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
+ENV PYTHONPATH=/app
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+    CMD curl -f http://localhost:8501/_stcore/health || exit 1
+
+# Launch enhanced application
+CMD ["./start_enhanced.sh"]

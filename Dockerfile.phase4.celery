@@ -1,0 +1,68 @@
+# PowerPy Phase 4 Celery Worker Dockerfile
+# Background task processing
+
+FROM python:3.11-slim as builder
+
+# Set environment variables
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create app directory
+WORKDIR /app
+
+# Copy requirements
+COPY requirements-phase4.txt .
+
+# Install Python dependencies
+RUN pip install --upgrade pip && \
+    pip install celery==5.3.4 redis==5.0.1 && \
+    pip install -r requirements-phase4.txt
+
+# Production stage
+FROM python:3.11-slim as production
+
+# Set environment variables
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH="/app"
+
+# Install runtime dependencies
+RUN apt-get update && apt-get install -y \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create non-root user
+RUN groupadd -r powerpy && useradd -r -g powerpy powerpy
+
+# Create app directory
+WORKDIR /app
+
+# Copy installed packages from builder
+COPY --from=builder /usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
+COPY --from=builder /usr/local/bin /usr/local/bin
+
+# Copy application code
+COPY . .
+
+# Create necessary directories
+RUN mkdir -p /app/logs \
+    /app/cache \
+    && chown -r powerpy:powerpy /app
+
+# Switch to non-root user
+USER powerpy
+
+# Health check
+HEALTHCHECK --interval=60s --timeout=30s --start-period=10s --retries=3 \
+    CMD celery --broker=redis://redis:6379/1 inspect ping
+
+# Command to run Celery worker
+CMD ["celery", "-A", "celery_app", "worker", "--loglevel=info", "--concurrency=4"]

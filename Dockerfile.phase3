@@ -1,0 +1,117 @@
+# PowerPy Phase 3 - Backend Dockerfile
+# FastAPI application with authentication, multi-tenancy, and production features
+
+FROM python:3.11-slim
+
+# Set environment variables
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    curl \
+    gcc \
+    g++ \
+    libpq-dev \
+    libssl-dev \
+    libffi-dev \
+    pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create app directory
+WORKDIR /workspace
+
+# Install Python dependencies
+COPY requirements-phase3.txt .
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r requirements-phase3.txt
+
+# Create necessary directories
+RUN mkdir -p /workspace/data/{datasets,queries,cache} && \
+    mkdir -p /workspace/logs && \
+    mkdir -p /workspace/config
+
+# Copy application files
+COPY auth_system.py /workspace/
+COPY fastapi_backend.py /workspace/
+
+# Create entrypoint script
+RUN echo '#!/bin/bash\n\
+echo "Starting PowerPy Phase 3 Backend..."\n\
+\n\
+# Check database connectivity\n\
+python -c "import psycopg2; print(\"PostgreSQL driver ready\")" || exit 1\n\
+\n\
+# Check Redis connectivity  \n\
+python -c "import redis; print(\"Redis driver ready\")" || exit 1\n\
+\n\
+# Initialize data directories\n\
+mkdir -p /workspace/data/datasets\n\
+mkdir -p /workspace/data/queries\n\
+mkdir -p /workspace/data/cache\n\
+\n\
+# Run database migrations (if any)\n\
+# alembic upgrade head\n\
+\n\
+# Start the application\n\
+uvicorn fastapi_backend:app \\\n\
+    --host 0.0.0.0 \\\n\
+    --port 8000 \\\n\
+    --workers 4 \\\n\
+    --loop asyncio \\\n\
+    --http httptools \\\n\
+    --access-log \\\n\
+    --log-config /workspace/logging.conf\n\
+' > /workspace/entrypoint.sh && chmod +x /workspace/entrypoint.sh
+
+# Create logging configuration
+RUN echo '[loggers]\n\
+keys=root,uvicorn.error,uvicorn.access\n\
+\n\
+[handlers]\n\
+keys=consoleHandler,fileHandler\n\
+\n\
+[formatters]\n\
+keys=simpleFormatter\n\
+\n\
+[logger_root]\n\
+level=INFO\n\
+handlers=consoleHandler,fileHandler\n\
+\n\
+[logger_uvicorn.error]\n\
+level=ERROR\n\
+handlers=fileHandler\n\
+propagate=0\n\
+\n\
+[logger_uvicorn.access]\n\
+level=INFO\n\
+handlers=fileHandler\n\
+propagate=0\n\
+\n\
+[handler_consoleHandler]\n\
+class=StreamHandler\n\
+level=INFO\n\
+formatter=simpleFormatter\n\
+args=(sys.stdout,)\n\
+\n\
+[handler_fileHandler]\n\
+class=FileHandler\n\
+level=INFO\n\
+formatter=simpleFormatter\n\
+args=(\"/workspace/logs/app.log\", \"a\")\n\
+\n\
+[formatter_simpleFormatter]\n\
+format=%(asctime)s - %(name)s - %(levelname)s - %(message)s\n\
+' > /workspace/logging.conf
+
+# Expose port
+EXPOSE 8000
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD curl -f http://localhost:8000/health || exit 1
+
+# Run the application
+ENTRYPOINT ["/workspace/entrypoint.sh"]
